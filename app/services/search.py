@@ -9,6 +9,7 @@ from sqlalchemy.orm import selectinload
 from app.models.note import Note
 from app.models.task import Task
 from app.models.user import User
+from app.models.workspace import Workspace
 from app.models.workspace_member import WorkspaceMember
 from app.schemas.note import NoteRead
 from app.schemas.search import SearchResponse, SearchType
@@ -31,17 +32,21 @@ class SearchService:
         notes: list[Note] = []
 
         # Find user's accessible workspace IDs
-        ws_query = select(WorkspaceMember.workspace_id).where(
-            WorkspaceMember.user_id == user.id,
-            WorkspaceMember.status == "active",
+        ws_query = (
+            select(WorkspaceMember.workspace_id)
+            .join(Workspace)
+            .where(
+                Workspace.deleted_at.is_(None),
+                WorkspaceMember.user_id == user.id,
+                WorkspaceMember.status == "active",
+            )
         )
         ws_res = await self.session.execute(ws_query)
         user_ws_ids = set(ws_res.scalars().all())
 
-        # If a specific workspace was requested, verify user has access
-        target_ws_ids = (
-            [workspace_id] if workspace_id and workspace_id in user_ws_ids else list(user_ws_ids)
-        )
+        if workspace_id is not None:
+            user_ws_ids.intersection_update({workspace_id})
+        target_ws_ids = list(user_ws_ids)
 
         # 1. Search tasks
         if search_type in ("all", "task") and target_ws_ids:
@@ -64,11 +69,9 @@ class SearchService:
 
         # 2. Search notes (personal notes + team notes from accessible workspaces)
         if search_type in ("all", "note"):
-            n_condition = (Note.user_id == user.id) & (Note.is_personal == True)  # noqa: E712
-            if target_ws_ids:
-                n_condition = n_condition | (
-                    (Note.workspace_id.in_(target_ws_ids)) & (Note.is_personal == False)  # noqa: E712
-                )
+            n_condition = Note.workspace_id.in_(target_ws_ids) & Note.is_personal.is_(False)
+            if workspace_id is None:
+                n_condition |= (Note.user_id == user.id) & Note.is_personal.is_(True)
 
             n_query = (
                 select(Note)

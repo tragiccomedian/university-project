@@ -226,9 +226,7 @@ async def seed() -> None:
                 type="MENTION",
                 entity_type="task",
                 entity_id=t2.id,
-                payload={
-                    "message": "Alice assigned you to task 'Implement WebSocket notification stream'"
-                },
+                payload={"message": "Alice assigned you 'Implement WebSocket notification stream'"},
                 is_read=False,
             )
         )

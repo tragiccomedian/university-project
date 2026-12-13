@@ -10,7 +10,9 @@ ARQ uses Redis as both a queue and a result store.
 Workers are started separately via: python -m arq app.workers.main.WorkerSettings
 """
 
-from datetime import UTC, datetime, timedelta
+from collections import Counter
+from collections.abc import Iterable
+from datetime import UTC, date, datetime, timedelta
 
 from arq import cron
 from arq.connections import RedisSettings
@@ -24,53 +26,60 @@ logger = get_logger(__name__)
 # ── Task functions ────────────────────────────────────────────────────────────
 
 
-async def recalculate_streaks(ctx: dict) -> None:
-    """Recalculate current_streak and longest_streak for all active habits."""
-    from sqlalchemy import select, update
+def calculate_streaks(
+    checkins: Iterable[tuple[date, int]], today: date, frequency: str, target: int
+) -> tuple[int, int]:
+    """Count consecutive completed days or Monday-based weeks from recorded totals."""
+
+    def period(day: date) -> int:
+        return (day.toordinal() - 1) // 7 if frequency == "weekly" else day.toordinal()
+
+    totals: Counter[int] = Counter()
+    for day, count in checkins:
+        if day <= today:
+            totals[period(day)] += count
+
+    current = longest = 0
+    previous = -1
+    for key in sorted(totals):
+        if totals[key] >= target:
+            current = current + 1 if previous == key - 1 else 1
+            previous = key
+            longest = max(longest, current)
+    # The current period is still open, so yesterday's streak can remain active.
+    return (current if previous >= period(today) - 1 else 0), longest
+
+
+async def recalculate_streaks(ctx: dict[str, object]) -> None:
+    """Rebuild streaks from check-ins so retries never increment a streak twice."""
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
 
     from app.db.session import async_session_factory
     from app.models.habit import Habit
-    from app.models.habit_checkin import HabitCheckin
 
     today = datetime.now(UTC).date()
-    yesterday = today - timedelta(days=1)
-
     async with async_session_factory() as session:
-        habits_result = await session.execute(select(Habit).where(Habit.deleted_at.is_(None)))
-        habits = list(habits_result.scalars().all())
-
+        query = (
+            select(Habit).where(Habit.deleted_at.is_(None)).options(selectinload(Habit.checkins))
+        )
+        habits = (await session.scalars(query)).all()
         for habit in habits:
-            # Get the last checkin date
-            last_checkin_result = await session.execute(
-                select(HabitCheckin.checkin_date)
-                .where(HabitCheckin.habit_id == habit.id)
-                .order_by(HabitCheckin.checkin_date.desc())
-                .limit(1)
+            current, longest = calculate_streaks(
+                ((entry.checkin_date, entry.count) for entry in habit.checkins),
+                today,
+                habit.frequency,
+                habit.target_count,
             )
-            last_date = last_checkin_result.scalar_one_or_none()
-
-            if last_date is None or last_date < yesterday:
-                # Streak broken — reset to 0
-                new_streak = 0
-            else:
-                new_streak = habit.current_streak + (1 if last_date == today else 0)
-
-            new_longest = max(habit.longest_streak, new_streak)
-            await session.execute(
-                update(Habit)
-                .where(Habit.id == habit.id)
-                .values(
-                    current_streak=new_streak,
-                    longest_streak=new_longest,
-                    streak_last_updated=today,
-                )
-            )
+            habit.current_streak = current
+            habit.longest_streak = max(habit.longest_streak, longest)
+            habit.streak_last_updated = today
         await session.commit()
 
     logger.info("recalculate_streaks completed", habits_processed=len(habits))
 
 
-async def send_deadline_reminders(ctx: dict) -> None:
+async def send_deadline_reminders(ctx: dict[str, object]) -> None:
     """Create DEADLINE notifications for tasks due tomorrow."""
     from sqlalchemy import select
 
@@ -87,6 +96,15 @@ async def send_deadline_reminders(ctx: dict) -> None:
                 Task.deleted_at.is_(None),
                 Task.status.not_in(["done", "cancelled"]),
                 Task.assignee_id.is_not(None),
+                ~select(Notification.id)
+                .where(
+                    Notification.type == "DEADLINE",
+                    Notification.entity_type == "task",
+                    Notification.entity_id == Task.id,
+                    Notification.recipient_id == Task.assignee_id,
+                    Notification.payload["due_date"].astext == tomorrow.isoformat(),
+                )
+                .exists(),
             )
         )
         tasks = list(tasks_result.scalars().all())
@@ -107,7 +125,7 @@ async def send_deadline_reminders(ctx: dict) -> None:
     logger.info("send_deadline_reminders completed", tasks=len(tasks))
 
 
-async def cleanup_expired_tokens(ctx: dict) -> None:
+async def cleanup_expired_tokens(ctx: dict[str, object]) -> None:
     """Remove expired RefreshToken rows from the database."""
     from app.db.session import async_session_factory
     from app.repositories.token import RefreshTokenRepository
@@ -120,7 +138,7 @@ async def cleanup_expired_tokens(ctx: dict) -> None:
     logger.info("cleanup_expired_tokens completed", deleted=deleted)
 
 
-async def cleanup_soft_deleted(ctx: dict) -> None:
+async def cleanup_soft_deleted(ctx: dict[str, object]) -> None:
     """Hard-delete records soft-deleted more than 30 days ago."""
     from sqlalchemy import delete as sql_delete
 
@@ -135,8 +153,8 @@ async def cleanup_soft_deleted(ctx: dict) -> None:
         for model in (Comment, Note, Task):
             await session.execute(
                 sql_delete(model).where(
-                    model.deleted_at.is_not(None),  # type: ignore[attr-defined]
-                    model.deleted_at < cutoff,  # type: ignore[attr-defined]
+                    model.deleted_at.is_not(None),
+                    model.deleted_at < cutoff,
                 )
             )
         await session.commit()

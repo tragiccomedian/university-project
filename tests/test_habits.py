@@ -70,3 +70,18 @@ async def test_habit_stats_calculation() -> None:
     assert stats.total_checkins == 50
     # 15 / 30 = 50.0%
     assert stats.completion_rate_30d == 50.0
+
+
+def test_streaks_allow_an_unfinished_current_day() -> None:
+    from app.workers.main import calculate_streaks
+
+    entries = [(date(2026, 12, day), 1) for day in (5, 6, 8, 9, 10)]
+    assert calculate_streaks(entries, date(2026, 12, 11), "daily", 1) == (3, 3)
+    assert calculate_streaks(entries, date(2026, 12, 12), "daily", 1) == (0, 3)
+
+
+def test_weekly_streak_uses_period_totals() -> None:
+    from app.workers.main import calculate_streaks
+
+    entries = [(date(2026, 12, day), 1) for day in (5, 6, 7, 9)]
+    assert calculate_streaks(entries, date(2026, 12, 10), "weekly", 2) == (2, 2)

@@ -58,7 +58,7 @@ class CommentService:
                             entity_type="task",
                             entity_id=task_id,
                             payload={
-                                "message": f"{author.display_name} mentioned you in a comment on '{task.title}'",
+                                "message": f"{author.display_name} mentioned you on '{task.title}'",
                                 "comment_id": str(comment.id),
                             },
                         )
@@ -81,11 +81,12 @@ class CommentService:
     async def update_comment(
         self,
         workspace_id: uuid.UUID,
+        task_id: uuid.UUID,
         comment_id: uuid.UUID,
         author: User,
         data: CommentUpdate,
     ) -> Comment:
-        comment = await self.comment_repo.get(comment_id)
+        comment = await self.comment_repo.get_scoped(workspace_id, task_id, comment_id)
         if not comment:
             raise NotFoundError("Comment not found.")
         if comment.author_id != author.id:
@@ -97,11 +98,12 @@ class CommentService:
     async def delete_comment(
         self,
         workspace_id: uuid.UUID,
+        task_id: uuid.UUID,
         comment_id: uuid.UUID,
         actor: User,
         user_role: str,
     ) -> None:
-        comment = await self.comment_repo.get(comment_id)
+        comment = await self.comment_repo.get_scoped(workspace_id, task_id, comment_id)
         if not comment:
             raise NotFoundError("Comment not found.")
 

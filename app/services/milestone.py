@@ -47,7 +47,13 @@ class MilestoneService:
         data: MilestoneUpdate,
     ) -> Milestone:
         ms = await self.milestone_repo.get(milestone_id)
-        if not ms or ms.project_id != project_id:
+        project = await self.project_repo.get(project_id)
+        if (
+            not project
+            or project.workspace_id != workspace_id
+            or not ms
+            or ms.project_id != project_id
+        ):
             raise NotFoundError("Milestone not found.")
 
         updates = data.model_dump(exclude_unset=True)
@@ -60,7 +66,13 @@ class MilestoneService:
         milestone_id: uuid.UUID,
     ) -> None:
         ms = await self.milestone_repo.get(milestone_id)
-        if not ms or ms.project_id != project_id:
+        project = await self.project_repo.get(project_id)
+        if (
+            not project
+            or project.workspace_id != workspace_id
+            or not ms
+            or ms.project_id != project_id
+        ):
             raise NotFoundError("Milestone not found.")
         await self.milestone_repo.delete(ms)
 
@@ -102,6 +114,6 @@ class MilestoneService:
 
         return ProjectTimelineRead(
             project_id=project_id,
-            milestones=milestones,  # type: ignore[arg-type]
+            milestones=milestones,
             tasks=[TaskRead.model_validate(t) for t in tasks],
         )

@@ -13,12 +13,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml .
-RUN pip install --no-cache-dir -e ".[dev]"
+COPY pyproject.toml README.md ./
+COPY app ./app
 
 # ─── Development stage ────────────────────────────────────────────────────────
 FROM base AS development
-# Source code mounted as volume in dev — no COPY needed
+RUN pip install --no-cache-dir -e ".[dev]"
 
 # ─── Production stage ─────────────────────────────────────────────────────────
 FROM base AS production

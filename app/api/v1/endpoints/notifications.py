@@ -42,7 +42,7 @@ async def list_notifications(
             id=n.id,
             recipient_id=n.recipient_id,
             actor_id=n.actor_id,
-            type=n.type,  # type: ignore[arg-type]
+            type=n.type,
             entity_type=n.entity_type,
             entity_id=n.entity_id,
             payload=n.payload,
@@ -66,7 +66,7 @@ async def mark_as_read(
         id=notification.id,
         recipient_id=notification.recipient_id,
         actor_id=notification.actor_id,
-        type=notification.type,  # type: ignore[arg-type]
+        type=notification.type,
         entity_type=notification.entity_type,
         entity_id=notification.entity_id,
         payload=notification.payload,
@@ -81,7 +81,7 @@ async def mark_as_read(
 async def mark_all_as_read(
     current_user: CurrentUser,
     service: NotificationService = NotificationServiceDep,
-) -> dict:
+) -> dict[str, str | int]:
     count = await service.mark_all_as_read(current_user.id)
     return {"status": "ok", "marked_read_count": count}
 

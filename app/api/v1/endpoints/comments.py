@@ -72,7 +72,7 @@ async def update_comment(
     ctx: RequireMember,
     service: CommentServiceDep,
 ) -> CommentRead:
-    comment = await service.update_comment(ctx.workspace.id, comment_id, ctx.user, body)
+    comment = await service.update_comment(ctx.workspace.id, task_id, comment_id, ctx.user, body)
     return CommentRead(
         id=comment.id,
         task_id=comment.task_id,
@@ -95,4 +95,4 @@ async def delete_comment(
     ctx: RequireMember,
     service: CommentServiceDep,
 ) -> None:
-    await service.delete_comment(ctx.workspace.id, comment_id, ctx.user, ctx.role)
+    await service.delete_comment(ctx.workspace.id, task_id, comment_id, ctx.user, ctx.role)

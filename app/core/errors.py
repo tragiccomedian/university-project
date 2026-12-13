@@ -173,4 +173,4 @@ def register_exception_handlers(app: FastAPI) -> None:
     """Register all global exception handlers on the FastAPI app."""
     app.add_exception_handler(AppError, _app_error_handler)  # type: ignore[arg-type]
     app.add_exception_handler(RequestValidationError, _validation_error_handler)  # type: ignore[arg-type]
-    app.add_exception_handler(Exception, _unhandled_error_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(Exception, _unhandled_error_handler)

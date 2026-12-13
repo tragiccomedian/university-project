@@ -25,7 +25,7 @@
   - Черный список отозванных токенов в Redis (мгновенный logout и выход со всех устройств)
 - **Использование Redis:**
   - Кэш сущностей и списков задач
-  - Rate limiting (скользящее окно на основе `INCR + EXPIRE`)
+  - Rate limiting (фиксированное окно на основе `INCR + EXPIRE`)
   - Брокер очередей и планировщик для фонового воркера **ARQ**
   - Pub/Sub для трансляции WebSocket-уведомлений
 - **Надёжность и целостность данных:**
@@ -34,7 +34,7 @@
   - Мягкое удаление (`SoftDeleteMixin`) с сохранением истории
   - Ограничение на 1 активный таймер на уровне БД (`partial UNIQUE index`)
 - **Ограничения ресурсов (Arch Linux, 8 ГБ ОЗУ):**
-  - Суммарный лимит всех сервисов в compose < 1.5 ГБ (app: 512MB, postgres: 512MB, redis: 256MB, worker: 256MB)
+  - Суммарный лимит всех сервисов в compose = 1.5 ГБ (app: 512MB, postgres: 512MB, redis: 256MB, worker: 256MB)
   - Отсутствие тяжёлых JVM-компонентов (никаких Kafka / Elasticsearch)
 
 ---
@@ -60,7 +60,9 @@ make migrate
 make seed
 ```
 
-После этого API доступно:
+Откройте [TaskFlow](http://localhost:8000/) и войдите под одной из демо-учётных записей.
+
+Ссылки для проверки API:
 - **Swagger / OpenAPI:** [http://localhost:8000/api/docs](http://localhost:8000/api/docs)
 - **ReDoc:** [http://localhost:8000/api/redoc](http://localhost:8000/api/redoc)
 - **Health check:** [http://localhost:8000/health/ready](http://localhost:8000/health/ready)
@@ -82,9 +84,9 @@ make seed
 - Redis 7
 
 ```bash
-# Установка виртуального окружения и зависимостей разработки
-make install
-make pre-commit-install
+# Установка зависимостей из uv.lock
+uv sync --extra dev
+source .venv/bin/activate
 
 # Запуск тестов
 make test
@@ -125,6 +127,21 @@ make check
 
 ## 🧪 Запуск тестов
 
+Без переменной окружения `TEST_DATABASE_URL` интеграционные тесты PostgreSQL пропускаются.
+Для полного прогона создайте отдельную пустую базу `taskflow_test` и экспортируйте URL в оболочке.
+Пример для локального PostgreSQL с пользователем `taskflow`:
+
+```bash
+export TEST_DATABASE_URL=postgresql+asyncpg://taskflow:taskflow@localhost:5432/taskflow_test
+DATABASE_URL="$TEST_DATABASE_URL" alembic upgrade head
+make test
+node --test tests/api.test.js
+```
+
+Для запуска Alembic нужны настройки из `.env`. Вне Docker замените в нём адреса `db` и `redis` на `localhost`, укажите доступный каталог `UPLOAD_DIR` и задайте собственный `SECRET_KEY`.
+Для JavaScript-тестов нужен Node.js 20+.
+
+
 ```bash
 # Обычный прогон
 make test
@@ -140,4 +157,3 @@ make test-cov
 - [Стратегия масштабирования и ограничения архитектуры](SCALING_AND_LIMITS.md)
 - [Контракт REST API для Frontend-команды](API_CONTRACT.md)
 - [OpenAPI 3.1 спецификация (JSON)](openapi.json)
-- [Дизайн и проектирование системы (Этап 0)](/home/opium/.gemini/antigravity-cli/brain/16863016-0103-4821-a1ef-34c97bbfcabf/STAGE_0_DESIGN.md)

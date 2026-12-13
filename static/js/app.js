@@ -105,7 +105,7 @@ class TaskFlowApp {
       this.workspaces = await api.getWorkspaces();
       if (!this.workspaces || this.workspaces.length === 0) {
         // Auto-create default workspace if none
-        const ws = await api.createWorkspace('Мой Воркспейс', 'my-workspace', 'Персональное рабочее пространство');
+        const ws = await api.createWorkspace('Мой Воркспейс', `personal-${this.user.id}`, 'Персональное рабочее пространство');
         this.workspaces = [ws];
       }
 
@@ -141,6 +141,7 @@ class TaskFlowApp {
     const ws = this.workspaces.find(w => w.id === wsId);
     if (!ws) return;
     this.activeWorkspace = ws;
+    this.filters.project_id = '';
     localStorage.setItem('taskflow_active_ws', ws.id);
     document.getElementById('ws-menu').classList.add('hidden');
     this.renderWorkspacesDropdown();
@@ -166,7 +167,10 @@ class TaskFlowApp {
   // ── Projects ───────────────────────────────────────────────────────────────
   async loadProjects() {
     try {
-      this.projects = await api.getProjects(this.activeWorkspace.id);
+      const workspace = this.activeWorkspace;
+      const projects = await api.getProjects(workspace.id);
+      if (workspace !== this.activeWorkspace) return;
+      this.projects = projects;
       this.renderProjectFilters();
       if (this.currentView === 'projects') {
         this.renderProjectsGrid();
@@ -259,9 +263,12 @@ class TaskFlowApp {
   // ── Tasks & Kanban ─────────────────────────────────────────────────────────
   async loadTasks() {
     try {
-      const res = await api.getTasks(this.activeWorkspace.id, this.filters);
-      this.tasks = res.items || [];
+      const workspace = this.activeWorkspace;
+      const tasks = await api.getTasks(workspace.id);
+      if (workspace !== this.activeWorkspace) return;
+      this.tasks = tasks;
       this.renderTasks();
+      if (this.currentView === 'projects') this.renderProjectsGrid();
       this.updateTimerTaskDropdown();
     } catch (err) {
       console.error('Error loading tasks', err);
@@ -728,19 +735,19 @@ class TaskFlowApp {
           <div class="flex items-center gap-2">
             <span class="text-xl">🔥</span>
             <div>
-              <div class="text-xs font-bold text-white">${h.current_streak} дней</div>
+              <div class="text-xs font-bold text-white">${h.current_streak} ${h.frequency === 'weekly' ? 'нед.' : 'дн.'}</div>
               <div class="text-[10px] text-slate-500">Текущая серия</div>
             </div>
           </div>
           <div class="text-right">
             <div class="text-xs font-bold text-slate-300">Рекорд: ${h.longest_streak}</div>
-            <div class="text-[10px] text-slate-500">Цель: ${h.target_count}/день</div>
+            <div class="text-[10px] text-slate-500">Цель: ${h.target_count}/${h.frequency === 'weekly' ? 'нед.' : 'день'}</div>
           </div>
         </div>
 
         <button onclick="app.checkinHabit('${h.id}')" class="w-full py-2.5 rounded-xl bg-brand-600/20 hover:bg-brand-600/30 text-brand-300 border border-brand-500/30 font-semibold text-xs flex items-center justify-center gap-2 transition">
           <i data-lucide="check" class="w-4 h-4"></i>
-          <span>Отметить сегодня (+1)</span>
+          <span>Отметить сегодня (+${h.frequency === 'daily' ? h.target_count : 1})</span>
         </button>
       </div>
     `).join('');
@@ -750,8 +757,9 @@ class TaskFlowApp {
 
   async checkinHabit(habitId) {
     try {
-      await api.checkinHabit(habitId, 1);
-      this.showToast('Отлично! Чек-ин записан, серия продолжена! 🔥', 'success');
+      const habit = this.habits.find(h => h.id === habitId);
+      await api.checkinHabit(habitId, habit.frequency === 'daily' ? habit.target_count : 1);
+      this.showToast('Отметка сохранена. Серия обновится после ночного пересчёта.', 'success');
       await this.loadHabits();
     } catch (err) {
       this.showToast(`Ошибка чек-ина: ${err.message}`, 'error');
@@ -777,7 +785,10 @@ class TaskFlowApp {
       if (filterType === 'personal') isPersonal = true;
       if (filterType === 'workspace') isPersonal = false;
 
-      this.notes = await api.getNotes(this.activeWorkspace.id, isPersonal);
+      const workspace = this.activeWorkspace;
+      const notes = await api.getNotes(workspace?.id, isPersonal);
+      if (workspace !== this.activeWorkspace) return;
+      this.notes = notes;
       this.renderNotes();
     } catch (err) {
       console.error('Error loading notes', err);
@@ -991,7 +1002,7 @@ class TaskFlowApp {
 
       container.innerHTML = html;
     } catch (err) {
-      container.innerHTML = `<div class="text-rose-400 text-xs py-4">Ошибка поиска: ${err.message}</div>`;
+      container.innerHTML = `<div class="text-rose-400 text-xs py-4">Ошибка поиска: ${this.escapeHtml(err.message)}</div>`;
     }
   }
 

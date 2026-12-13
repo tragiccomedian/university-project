@@ -3,7 +3,7 @@
 import uuid
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import Select, func, select, update
 from sqlalchemy.orm import selectinload
 
 from app.models.task import Task
@@ -13,7 +13,7 @@ from app.repositories.base import BaseRepository
 class TaskRepository(BaseRepository[Task]):
     model = Task
 
-    def _query_with_relations(self):  # type: ignore[no-untyped-def]
+    def _query_with_relations(self) -> Select[Task]:
         return self._base_query().options(
             selectinload(Task.labels),
             selectinload(Task.assignee),
@@ -23,10 +23,18 @@ class TaskRepository(BaseRepository[Task]):
     async def get_with_relations(self, task_id: uuid.UUID) -> Task | None:
         query = (
             self._query_with_relations()
+            .execution_options(populate_existing=True)
             .where(Task.id == task_id)
             .options(
-                selectinload(Task.subtasks).selectinload(Task.labels),
-                selectinload(Task.subtasks).selectinload(Task.assignee),
+                selectinload(Task.subtasks.and_(Task.deleted_at.is_(None))).selectinload(
+                    Task.labels
+                ),
+                selectinload(Task.subtasks.and_(Task.deleted_at.is_(None))).selectinload(
+                    Task.assignee
+                ),
+                selectinload(Task.subtasks.and_(Task.deleted_at.is_(None))).selectinload(
+                    Task.creator
+                ),
             )
         )
         result = await self.session.execute(query)
@@ -70,7 +78,7 @@ class TaskRepository(BaseRepository[Task]):
                 selectinload(Task.assignee),
                 selectinload(Task.creator),
             )
-            .order_by(Task.created_at.desc())
+            .order_by(Task.created_at.desc(), Task.id)
             .limit(limit)
             .offset(offset)
         )
@@ -121,8 +129,8 @@ class TaskRepository(BaseRepository[Task]):
             )
             .values(**values, version=expected_version + 1)
         )
-        result = await self.session.execute(stmt)
-        if result.rowcount == 0:
+        result = await self.session.execute(stmt.returning(Task.id))
+        if result.scalar_one_or_none() is None:
             return None
 
         await self.session.flush()

@@ -5,11 +5,27 @@ import uuid
 from sqlalchemy.orm import selectinload
 
 from app.models.comment import Comment
+from app.models.task import Task
 from app.repositories.base import BaseRepository
 
 
 class CommentRepository(BaseRepository[Comment]):
     model = Comment
+
+    async def get_scoped(
+        self, workspace_id: uuid.UUID, task_id: uuid.UUID, comment_id: uuid.UUID
+    ) -> Comment | None:
+        query = (
+            self._base_query()
+            .join(Task)
+            .where(
+                Comment.id == comment_id,
+                Comment.task_id == task_id,
+                Task.workspace_id == workspace_id,
+                Task.deleted_at.is_(None),
+            )
+        )
+        return (await self.session.execute(query)).scalar_one_or_none()
 
     async def list_by_task(self, task_id: uuid.UUID) -> list[Comment]:
         query = (

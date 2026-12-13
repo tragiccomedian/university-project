@@ -11,6 +11,7 @@ Flow summary:
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 import jwt
 import redis.asyncio as aioredis
@@ -97,7 +98,7 @@ class AuthService:
             await self.redis.setex(_blacklist_key(jti), remaining, "1")
 
     async def _is_jti_blacklisted(self, jti: str) -> bool:
-        return await self.redis.exists(_blacklist_key(jti)) == 1  # type: ignore[return-value]
+        return bool(await self.redis.exists(_blacklist_key(jti)))
 
     # ── Public API ────────────────────────────────────────────────────────────
 
@@ -228,14 +229,14 @@ class AuthService:
         await self.user_repo.update(user, password_hash=hash_password(data.new_password))
         await self.logout_all(user.id, access_jti, access_expires_at)
 
-    async def verify_access_token(self, token: str) -> dict:
+    async def verify_access_token(self, token: str) -> dict[str, Any]:
         """Decode and validate access token, checking blacklist."""
         try:
             payload = decode_access_token(token)
         except jwt.ExpiredSignatureError:
-            raise TokenExpiredError()
+            raise TokenExpiredError() from None
         except jwt.InvalidTokenError:
-            raise TokenInvalidError()
+            raise TokenInvalidError() from None
 
         if payload.get("type") != "access":
             raise TokenInvalidError()

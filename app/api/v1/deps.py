@@ -107,9 +107,26 @@ SearchServiceDep = Annotated[SearchService, Depends(get_search_service)]
 # ── Current User ──────────────────────────────────────────────────────────────
 
 
+async def rate_limit(
+    request: Request,
+    redis: RedisDep,
+) -> None:
+    """Global IP-based rate limiter using Redis INCR+EXPIRE (fixed window)."""
+    from app.core.config import settings
+
+    ip = request.client.host if request.client else "unknown"
+    key = f"rate:{ip}:{int(datetime.now(UTC).timestamp() // settings.RATE_LIMIT_WINDOW_SECONDS)}"
+    count = await redis.incr(key)
+    if count == 1:
+        await redis.expire(key, settings.RATE_LIMIT_WINDOW_SECONDS)
+    if count > settings.RATE_LIMIT_REQUESTS:
+        raise RateLimitError()
+
+
 async def get_current_user(
     session: DbDep,
     auth_service: AuthServiceDep,
+    _: Annotated[None, Depends(rate_limit)],
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)] = None,
 ) -> User:
     """Validate Bearer token and return the authenticated User."""
@@ -184,7 +201,7 @@ class WorkspaceContext:
         return self.membership.role
 
 
-def require_role(min_role: str = "viewer") -> Callable:
+def require_role(min_role: str = "viewer") -> Callable[..., object]:
     """Dependency factory checking that current user is an active member with >= min_role."""
 
     async def _dependency(
@@ -226,22 +243,6 @@ RequireOwner = Annotated[WorkspaceContext, Depends(require_role("owner"))]
 # ── Rate limiting ─────────────────────────────────────────────────────────────
 
 
-async def rate_limit(
-    request: Request,
-    redis: RedisDep,
-) -> None:
-    """Global IP-based rate limiter using Redis INCR+EXPIRE (sliding window)."""
-    from app.core.config import settings
-
-    ip = request.client.host if request.client else "unknown"
-    key = f"rate:{ip}:{int(datetime.now(UTC).timestamp() // settings.RATE_LIMIT_WINDOW_SECONDS)}"
-    count = await redis.incr(key)
-    if count == 1:
-        await redis.expire(key, settings.RATE_LIMIT_WINDOW_SECONDS)
-    if count > settings.RATE_LIMIT_REQUESTS:
-        raise RateLimitError()
-
-
 async def auth_rate_limit(
     request: Request,
     redis: RedisDep,
@@ -250,7 +251,8 @@ async def auth_rate_limit(
     from app.core.config import settings
 
     ip = request.client.host if request.client else "unknown"
-    key = f"rate:auth:{ip}:{int(datetime.now(UTC).timestamp() // settings.AUTH_RATE_LIMIT_WINDOW_SECONDS)}"
+    window = int(datetime.now(UTC).timestamp() // settings.AUTH_RATE_LIMIT_WINDOW_SECONDS)
+    key = f"rate:auth:{ip}:{window}"
     count = await redis.incr(key)
     if count == 1:
         await redis.expire(key, settings.AUTH_RATE_LIMIT_WINDOW_SECONDS)

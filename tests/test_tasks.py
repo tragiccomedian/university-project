@@ -41,3 +41,9 @@ async def test_would_create_cycle_self_parent() -> None:
 
     is_cycle = await repo.would_create_cycle(task_id=task_id, candidate_parent_id=task_id)
     assert is_cycle is True
+
+
+@pytest.mark.parametrize("field", ["status", "priority", "title"])
+def test_task_patch_rejects_null_required_fields(field: str) -> None:
+    with pytest.raises(ValidationError):
+        TaskUpdate.model_validate({"version": 1, field: None})

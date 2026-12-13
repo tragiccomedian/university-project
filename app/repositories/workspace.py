@@ -39,7 +39,9 @@ class WorkspaceMemberRepository(BaseRepository[WorkspaceMember]):
     ) -> WorkspaceMember | None:
         query = (
             select(WorkspaceMember)
+            .join(Workspace)
             .where(
+                Workspace.deleted_at.is_(None),
                 WorkspaceMember.workspace_id == workspace_id,
                 WorkspaceMember.user_id == user_id,
             )

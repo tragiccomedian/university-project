@@ -25,11 +25,20 @@ class ActivityLogRepository(BaseRepository[ActivityLog]):
         return list(result.scalars().all())
 
     async def list_by_entity(
-        self, entity_type: str, entity_id: uuid.UUID, limit: int = 50, offset: int = 0
+        self,
+        workspace_id: uuid.UUID,
+        entity_type: str,
+        entity_id: uuid.UUID,
+        limit: int = 50,
+        offset: int = 0,
     ) -> list[ActivityLog]:
         query = (
             select(ActivityLog)
-            .where(ActivityLog.entity_type == entity_type, ActivityLog.entity_id == entity_id)
+            .where(
+                ActivityLog.workspace_id == workspace_id,
+                ActivityLog.entity_type == entity_type,
+                ActivityLog.entity_id == entity_id,
+            )
             .order_by(ActivityLog.created_at.desc())
             .limit(limit)
             .offset(offset)

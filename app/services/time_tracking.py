@@ -11,6 +11,7 @@ from app.models.user import User
 from app.repositories.task import TaskRepository
 from app.repositories.time_entry import TimeEntryRepository
 from app.schemas.time_entry import TimeEntryManualCreate, TimeEntryStart
+from app.services.access import require_membership
 
 
 class TimeTrackingService:
@@ -77,6 +78,7 @@ class TimeTrackingService:
         if not task:
             raise NotFoundError("Task not found.")
 
+        await require_membership(self.session, task.workspace_id, user.id, write=True)
         duration = int((data.ended_at - data.started_at).total_seconds())
         return await self.time_repo.create(
             task_id=data.task_id,

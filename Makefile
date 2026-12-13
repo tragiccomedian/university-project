@@ -42,7 +42,7 @@ seed: ## Populate DB with demo data
 	docker compose exec $(APP_SERVICE) python -m app.db.seed
 
 # ─── Testing ──────────────────────────────────────────────────────────────────
-test: ## Run tests (requires local .env with TEST_DATABASE_URL)
+test: ## Run tests (export TEST_DATABASE_URL to include PostgreSQL)
 	pytest -v
 
 test-cov: ## Run tests with coverage report
@@ -74,8 +74,8 @@ pre-commit-install: ## Install pre-commit hooks
 dev: install pre-commit-install ## Full local dev setup
 
 # ─── API Contract ─────────────────────────────────────────────────────────────
-openapi: ## Export openapi.json (app must be running)
-	curl -s http://localhost:8000/openapi.json | python -m json.tool > openapi.json
+openapi: ## Export openapi.json using local settings
+	python scripts/export_openapi.py
 	@echo "✅ openapi.json exported"
 
 # ─── Cleanup ─────────────────────────────────────────────────────────────────

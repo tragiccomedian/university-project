@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ConflictError, NotFoundError
+from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.models.habit import Habit
 from app.models.habit_checkin import HabitCheckin
 from app.models.user import User
@@ -56,6 +56,9 @@ class HabitService:
         habit = await self.get_habit(habit_id, user)
         checkin_date = data.checkin_date or date.today()
 
+        if checkin_date > date.today():
+            raise ValidationError("Cannot check in for a future date.")
+
         # Check for duplicate checkin on the same date
         existing = await self.checkin_repo.get_by_date(habit_id, checkin_date)
         if existing:
@@ -75,7 +78,7 @@ class HabitService:
 
     async def get_stats(self, habit_id: uuid.UUID, user: User) -> HabitStats:
         habit = await self.get_habit(habit_id, user)
-        since_30d = date.today() - timedelta(days=30)
+        since_30d = date.today() - timedelta(days=29)
         recent_count = await self.checkin_repo.count_checkins_since(habit.id, since_30d)
         total_count = await self.checkin_repo.count_total(habit.id)
 

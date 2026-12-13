@@ -19,7 +19,7 @@ async def list_labels(
 ) -> list[LabelRead]:
     repo = LabelRepository(session)
     labels = await repo.list_by_workspace(ctx.workspace.id)
-    return [LabelRead.model_validate(l) for l in labels]
+    return [LabelRead.model_validate(item) for item in labels]
 
 
 @router.post(

@@ -2,6 +2,7 @@
 
 import logging
 import sys
+from typing import cast
 
 import structlog
 
@@ -9,8 +10,8 @@ from app.core.config import settings
 
 
 def _add_logger_name_safe(
-    logger: object, method_name: str, event_dict: dict[str, object]
-) -> dict[str, object]:
+    logger: object, method_name: str, event_dict: structlog.types.EventDict
+) -> structlog.types.EventDict:
     if hasattr(logger, "name"):
         event_dict["logger"] = logger.name
     return event_dict
@@ -57,4 +58,4 @@ def configure_logging() -> None:
 
 
 def get_logger(name: str | None = None) -> structlog.BoundLogger:
-    return structlog.get_logger(name)  # type: ignore[return-value]
+    return cast(structlog.BoundLogger, structlog.get_logger(name))

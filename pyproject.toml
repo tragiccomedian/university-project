@@ -77,5 +77,6 @@ known-first-party = ["app"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-plugins = ["pydantic.mypy", "sqlalchemy.ext.mypy.plugin"]
+explicit_package_bases = true
+plugins = ["pydantic.mypy"]
 ignore_missing_imports = true

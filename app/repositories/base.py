@@ -2,17 +2,15 @@
 
 import uuid
 from datetime import UTC, datetime
-from typing import Any, Generic, TypeVar
+from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import Base
 
-ModelT = TypeVar("ModelT", bound=Base)
 
-
-class BaseRepository(Generic[ModelT]):
+class BaseRepository[ModelT: Base]:
     """Generic async repository.
 
     Subclass and set `model` class attribute.
@@ -25,7 +23,7 @@ class BaseRepository(Generic[ModelT]):
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    def _base_query(self):  # type: ignore[no-untyped-def]
+    def _base_query(self) -> Select[ModelT]:
         q = select(self.model)
         if hasattr(self.model, "deleted_at"):
             q = q.where(self.model.deleted_at.is_(None))  # type: ignore[attr-defined]

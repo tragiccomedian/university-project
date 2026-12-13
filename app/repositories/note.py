@@ -2,7 +2,7 @@
 
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.orm import selectinload
 
 from app.models.note import Note
@@ -12,7 +12,7 @@ from app.repositories.base import BaseRepository
 class NoteRepository(BaseRepository[Note]):
     model = Note
 
-    def _query_with_user(self):  # type: ignore[no-untyped-def]
+    def _query_with_user(self) -> Select[Note]:
         return self._base_query().options(selectinload(Note.user))
 
     async def get_with_user(self, note_id: uuid.UUID) -> Note | None:
@@ -46,7 +46,7 @@ class NoteRepository(BaseRepository[Note]):
 
         query = (
             base.options(selectinload(Note.user))
-            .order_by(Note.updated_at.desc())
+            .order_by(Note.updated_at.desc(), Note.id)
             .limit(limit)
             .offset(offset)
         )

@@ -103,8 +103,8 @@ async def list_members(
             id=m.id,
             workspace_id=m.workspace_id,
             user_id=m.user_id,
-            role=m.role,  # type: ignore[arg-type]
-            status=m.status,  # type: ignore[arg-type]
+            role=m.role,
+            status=m.status,
             joined_at=m.joined_at,
             created_at=m.created_at,
             updated_at=m.updated_at,

@@ -46,6 +46,9 @@ class TaskUpdate(AppBaseModel):
 
     @model_validator(mode="after")
     def validate_dates(self) -> "TaskUpdate":
+        for field in ("title", "status", "priority"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null.")
         if self.start_date and self.due_date and self.start_date > self.due_date:
             raise ValueError("start_date cannot be after due_date.")
         return self

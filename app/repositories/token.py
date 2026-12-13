@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import CursorResult, delete, select
 
 from app.models.refresh_token import RefreshToken
 from app.repositories.base import BaseRepository
@@ -12,7 +12,7 @@ class RefreshTokenRepository(BaseRepository[RefreshToken]):
 
     async def get_by_hash(self, token_hash: str) -> RefreshToken | None:
         result = await self.session.execute(
-            select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+            select(RefreshToken).where(RefreshToken.token_hash == token_hash).with_for_update()
         )
         return result.scalar_one_or_none()
 
@@ -36,4 +36,5 @@ class RefreshTokenRepository(BaseRepository[RefreshToken]):
             delete(RefreshToken).where(RefreshToken.expires_at < datetime.now(UTC))
         )
         await self.session.flush()
-        return result.rowcount  # type: ignore[return-value]
+        assert isinstance(result, CursorResult)
+        return result.rowcount

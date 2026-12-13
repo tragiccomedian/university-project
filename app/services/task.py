@@ -57,6 +57,13 @@ class TaskService:
             if not parent or parent.workspace_id != workspace_id:
                 raise NotFoundError("Parent task not found in this workspace.")
 
+        labels = []
+        for label_id in dict.fromkeys(data.label_ids):
+            label = await self.label_repo.get(label_id)
+            if not label or label.workspace_id != workspace_id:
+                raise NotFoundError("Label not found.")
+            labels.append(label)
+
         # 4. Create task
         task = await self.task_repo.create(
             workspace_id=workspace_id,
@@ -71,17 +78,10 @@ class TaskService:
             start_date=data.start_date,
             due_date=data.due_date,
             version=1,
+            labels=labels,
         )
 
-        # 5. Attach labels
-        if data.label_ids:
-            for lid in data.label_ids:
-                lbl = await self.label_repo.get(lid)
-                if lbl and lbl.workspace_id == workspace_id:
-                    task.labels.append(lbl)
-            await self.session.flush()
-
-        # 6. Audit log
+        # 5. Audit log
         self.session.add(
             ActivityLog(
                 actor_id=creator.id,
@@ -114,7 +114,8 @@ class TaskService:
         # 1. Optimistic locking version check
         if task.version != data.version:
             raise VersionConflictError(
-                f"Task was modified concurrently. Current version is {task.version}, but {data.version} was provided."
+                f"Task was modified concurrently. Current version is {task.version}, "
+                f"but {data.version} was provided."
             )
 
         # 2. Circular subtask dependency check
@@ -133,6 +134,10 @@ class TaskService:
 
         # 4. Prepare updates and track audit diff
         updates = data.model_dump(exclude={"version"}, exclude_unset=True)
+        start = updates.get("start_date", task.start_date)
+        due = updates.get("due_date", task.due_date)
+        if start and due and start > due:
+            raise ValidationError("start_date cannot be after due_date.")
         diff: dict[str, Any] = {}
         for k, v in updates.items():
             old_val = getattr(task, k)

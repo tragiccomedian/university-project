@@ -20,7 +20,7 @@ router = APIRouter(tags=["health"])
     summary="Liveness probe",
     description="Returns 200 if the application process is running.",
 )
-async def liveness() -> dict:
+async def liveness() -> dict[str, str]:
     return {"status": "ok"}
 
 
@@ -38,16 +38,16 @@ async def readiness() -> JSONResponse:
         async with engine.connect() as conn:
             await conn.execute(__import__("sqlalchemy").text("SELECT 1"))
         checks["postgres"] = "ok"
-    except Exception as exc:
-        checks["postgres"] = f"error: {exc}"
+    except Exception:
+        checks["postgres"] = "error"
         healthy = False
 
     # Redis check
     try:
         await redis_client.ping()
         checks["redis"] = "ok"
-    except Exception as exc:
-        checks["redis"] = f"error: {exc}"
+    except Exception:
+        checks["redis"] = "error"
         healthy = False
 
     return JSONResponse(

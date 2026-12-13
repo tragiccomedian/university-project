@@ -24,7 +24,7 @@ async def get_workspace_activity(
 ) -> list[ActivityLogRead]:
     repo = ActivityLogRepository(session)
     logs = await repo.list_by_workspace(ctx.workspace.id, limit=limit, offset=offset)
-    return [ActivityLogRead.model_validate(l) for l in logs]
+    return [ActivityLogRead.model_validate(item) for item in logs]
 
 
 @router.get(
@@ -40,5 +40,5 @@ async def get_task_activity(
     offset: int = Query(default=0, ge=0),
 ) -> list[ActivityLogRead]:
     repo = ActivityLogRepository(session)
-    logs = await repo.list_by_entity("task", task_id, limit=limit, offset=offset)
-    return [ActivityLogRead.model_validate(l) for l in logs]
+    logs = await repo.list_by_entity(ctx.workspace.id, "task", task_id, limit=limit, offset=offset)
+    return [ActivityLogRead.model_validate(item) for item in logs]

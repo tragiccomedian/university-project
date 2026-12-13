@@ -18,7 +18,6 @@ os.environ.setdefault("REDIS_URL", "redis://localhost:6379/1")
 os.environ.setdefault("DEBUG", "true")
 
 from app.api.v1.deps import auth_rate_limit, rate_limit
-from app.core.config import settings
 from app.db.redis import get_redis
 from app.db.session import get_db
 from app.main import create_app
@@ -97,22 +96,9 @@ def fake_redis() -> FakeRedis:
 
 @pytest.fixture
 async def db_session() -> AsyncGenerator[AsyncSession, None]:
-    """Provides a transactional database session for tests.
-
-    If PostgreSQL is unreachable, yields an AsyncMock for isolated unit testing.
-    """
-    test_db_url = str(settings.TEST_DATABASE_URL or settings.DATABASE_URL)
-    engine = None
-    try:
-        engine = create_async_engine(test_db_url, pool_pre_ping=True)
-        async with engine.connect():
-            pass
-        session_factory = async_sessionmaker(engine, expire_on_commit=False)
-        async with session_factory() as s:
-            yield s
-            await s.rollback()
-    except Exception:
-        # Fallback to mock session if DB service is offline in unit test environment
+    """Use a rollback-only test database when explicitly configured."""
+    test_db_url = os.environ.get("TEST_DATABASE_URL")
+    if not test_db_url:
         mock_session = AsyncMock(spec=AsyncSession)
         mock_session.add = MagicMock()
         mock_result = MagicMock()
@@ -122,9 +108,16 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
         mock_session.execute.return_value = mock_result
         mock_session.get.return_value = None
         yield mock_session
+        return
+
+    engine = create_async_engine(test_db_url)
+    try:
+        session_factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+        async with session_factory() as session:
+            yield session
+            await session.rollback()
     finally:
-        if engine:
-            await engine.dispose()
+        await engine.dispose()
 
 
 @pytest.fixture
@@ -135,7 +128,10 @@ async def client(
     app = create_app()
 
     # Override Redis with in-memory FakeRedis
-    app.dependency_overrides[get_redis] = lambda: fake_redis
+    async def override_redis() -> FakeRedis:
+        return fake_redis
+
+    app.dependency_overrides[get_redis] = override_redis
 
     # Disable rate limits during testing
     async def noop_rate_limit() -> None:
@@ -145,7 +141,10 @@ async def client(
     app.dependency_overrides[auth_rate_limit] = noop_rate_limit
 
     # Override DB session
-    app.dependency_overrides[get_db] = lambda: db_session
+    async def override_db() -> AsyncSession:
+        return db_session
+
+    app.dependency_overrides[get_db] = override_db
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as ac:

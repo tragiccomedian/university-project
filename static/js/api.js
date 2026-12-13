@@ -9,6 +9,7 @@ class ApiClient {
     this.token = localStorage.getItem('taskflow_access_token') || null;
     this.refreshToken = localStorage.getItem('taskflow_refresh_token') || null;
     this.user = JSON.parse(localStorage.getItem('taskflow_user') || 'null');
+    this.refreshInFlight = null;
     this.ws = null;
     this.wsPingInterval = null;
   }
@@ -51,6 +52,8 @@ class ApiClient {
       headers['Content-Type'] = 'application/json';
     }
 
+    const sentToken = this.token;
+    const sentUser = this.user?.id;
     if (this.token) {
       headers['Authorization'] = `Bearer ${this.token}`;
     }
@@ -64,8 +67,11 @@ class ApiClient {
 
     // Auto token refresh on 401 TOKEN_EXPIRED
     if (response.status === 401 && this.refreshToken && !endpoint.includes('/auth/refresh') && !endpoint.includes('/auth/login')) {
-      const refreshed = await this.tryRefreshToken();
-      if (refreshed) {
+      const refreshed = sentToken !== this.token || await this.tryRefreshToken();
+      if (refreshed && this.token && sentUser === this.user?.id) {
+        if (endpoint === '/auth/logout') {
+          options.body = JSON.stringify({ refresh_token: this.refreshToken });
+        }
         headers['Authorization'] = `Bearer ${this.token}`;
         response = await fetch(url, { ...options, headers });
       }
@@ -94,25 +100,35 @@ class ApiClient {
     return data;
   }
 
-  async tryRefreshToken() {
+  tryRefreshToken() {
+    if (!this.refreshInFlight) {
+      this.refreshInFlight = this.rotateToken(this.refreshToken)
+        .finally(() => { this.refreshInFlight = null; });
+    }
+    return this.refreshInFlight;
+  }
+
+  async rotateToken(previous) {
     try {
       const res = await fetch(`${API_BASE}/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refresh_token: this.refreshToken }),
       });
+      if (this.refreshToken !== previous) return false;
       if (res.ok) {
         const data = await res.json();
+        if (this.refreshToken !== previous) return false;
         this.token = data.access_token;
         this.refreshToken = data.refresh_token;
         localStorage.setItem('taskflow_access_token', this.token);
         localStorage.setItem('taskflow_refresh_token', this.refreshToken);
         return true;
       }
+      if (res.status === 401) this.clearAuth();
     } catch (e) {
       console.warn('Failed to refresh token', e);
     }
-    this.clearAuth();
     return false;
   }
 
@@ -207,14 +223,24 @@ class ApiClient {
   }
 
   // ── Tasks ──────────────────────────────────────────────────────────────────
+  async getAllPages(path, query = new URLSearchParams()) {
+    const items = [];
+    query.set('limit', '100');
+    while (true) {
+      query.set('offset', String(items.length));
+      const page = await this.request(`${path}?${query}`);
+      items.push(...page.items);
+      if (!page.has_next || !page.items.length) return items;
+    }
+  }
+
   async getTasks(wsId, params = {}) {
     const query = new URLSearchParams();
     if (params.project_id) query.append('project_id', params.project_id);
     if (params.status) query.append('status', params.status);
     if (params.priority) query.append('priority', params.priority);
     if (params.assignee_id) query.append('assignee_id', params.assignee_id);
-    query.append('limit', '100');
-    return await this.request(`/workspaces/${wsId}/tasks?${query.toString()}`);
+    return this.getAllPages(`/workspaces/${wsId}/tasks`, query);
   }
 
   async getTask(wsId, taskId) {
@@ -317,10 +343,13 @@ class ApiClient {
 
   // ── Notes ──────────────────────────────────────────────────────────────────
   async getNotes(workspaceId = null, isPersonal = null) {
-    const query = new URLSearchParams();
-    if (workspaceId) query.append('workspace_id', workspaceId);
-    if (isPersonal !== null) query.append('is_personal', isPersonal);
-    return await this.request(`/notes?${query.toString()}`);
+    const requests = [];
+    if (isPersonal !== false) requests.push(this.getAllPages('/notes'));
+    if (workspaceId && isPersonal !== true) {
+      requests.push(this.getAllPages('/notes', new URLSearchParams({ workspace_id: workspaceId })));
+    }
+    const pages = await Promise.all(requests);
+    return pages.flat().sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
   }
 
   async createNote(data) {

@@ -80,7 +80,7 @@ class NotificationConnectionManager:
             logger.debug("Pub/sub listener ended", user_id=str(user_id), error=str(exc))
         finally:
             await pubsub.unsubscribe(channel)
-            await pubsub.aclose()
+            await pubsub.aclose()  # type: ignore[no-untyped-call]
 
 
 ws_manager = NotificationConnectionManager()

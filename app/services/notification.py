@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import redis.asyncio as aioredis
-from sqlalchemy import select, update
+from sqlalchemy import CursorResult, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -32,7 +32,7 @@ class NotificationService:
         payload: dict[str, Any],
         actor_id: uuid.UUID | None = None,
     ) -> Notification:
-        """Create notification, persist in DB, and dispatch to active channels (WebSocket / Telegram)."""
+        """Save the notification and dispatch it to active channels."""
         notification = Notification(
             recipient_id=recipient_id,
             actor_id=actor_id,
@@ -100,9 +100,13 @@ class NotificationService:
     async def mark_as_read(
         self, notification_id: uuid.UUID, recipient_id: uuid.UUID
     ) -> Notification:
-        query = select(Notification).where(
-            Notification.id == notification_id,
-            Notification.recipient_id == recipient_id,
+        query = (
+            select(Notification)
+            .where(
+                Notification.id == notification_id,
+                Notification.recipient_id == recipient_id,
+            )
+            .options(selectinload(Notification.actor))
         )
         res = await self.session.execute(query)
         notification = res.scalar_one_or_none()
@@ -129,7 +133,8 @@ class NotificationService:
             .values(is_read=True, read_at=datetime.now(UTC))
         )
         res = await self.session.execute(stmt)
-        return res.rowcount  # type: ignore[return-value]
+        assert isinstance(res, CursorResult)
+        return res.rowcount
 
     # ── Channel Settings ──────────────────────────────────────────────────────
 

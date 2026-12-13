@@ -45,4 +45,7 @@ class ActivityLog(Base):
     )
 
     def __repr__(self) -> str:
-        return f"<ActivityLog actor={self.actor_id} action={self.action!r} entity={self.entity_type}:{self.entity_id}>"
+        return (
+            f"<ActivityLog actor={self.actor_id} action={self.action!r} "
+            f"entity={self.entity_type}:{self.entity_id}>"
+        )

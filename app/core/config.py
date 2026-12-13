@@ -41,6 +41,7 @@ class Settings(BaseSettings):
         if isinstance(v, str):
             if v.strip().startswith("["):
                 import json
+
                 try:
                     loaded = json.loads(v)
                     if isinstance(loaded, list):
@@ -88,7 +89,7 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     """Cached settings instance — called once per process."""
-    return Settings()  # type: ignore[call-arg]
+    return Settings()
 
 
 settings = get_settings()
